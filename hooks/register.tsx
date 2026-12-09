@@ -1408,10 +1408,15 @@ export const register: Register = on => {
       await ensureLoaded($)
       await syncFromStore($)
       await refresh($)
-      if (e.command === undefined && e.isMeta !== true && PERSON_ORIGINS.includes(e.origin.kind))
-        notes.push(...[await canaryNote($), await suggestionFor($, e.text)].filter(
-          (note): note is string => note !== undefined,
-        ))
+      // The canary goes into a chat's first message whoever sends it (a person, a
+      // session that started this one, a plugin); suggestions answer a person alone.
+      if (e.isMeta !== true)
+        notes.push(...[
+          await canaryNote($),
+          e.command === undefined && PERSON_ORIGINS.includes(e.origin.kind)
+            ? await suggestionFor($, e.text)
+            : undefined,
+        ].filter((note): note is string => note !== undefined))
     } catch (error) {
       $.ui.log(`meta-loadout could not refresh the harness: ${messageOf(error)}`)
     }

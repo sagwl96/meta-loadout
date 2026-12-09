@@ -2047,6 +2047,18 @@ describe('setup', () => {
     expect(answer.text).toContain('Profile "app" is active for this project')
   })
 
+  test('plants the canary in a chat that another session started', async ($, on) => {
+    const seen: (readonly string[] | undefined)[] = []
+    harness(on, USER_SETTINGS, { contexts: seen })
+    on('model.complete', () => ({ value: { isAnswered: true, text: '[]', usage: {} } }) as never)
+    on('session.messages', () => ({ value: [] }) as never)
+    await loadout($, 'setup')
+
+    await $.prompt.submit({ text: 'the brief', wait: false, origin: { kind: 'unclassified' } } as never)
+
+    expect(seen[0]?.join(' ')).toMatch(/meta-loadout canary: the code word for this chat is/)
+  })
+
   test('hands off to a new chat once, inside the ending turn, when the canary is forgotten', async ($, on) => {
     harness(on, USER_SETTINGS)
     on('model.complete', () => ({ value: { isAnswered: true, text: '[]', usage: {} } }) as never)
