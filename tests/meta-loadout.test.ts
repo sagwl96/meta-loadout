@@ -1999,15 +1999,9 @@ describe('suggests what the profile turned off', () => {
 })
 
 describe('setup', () => {
-  // the canary check runs after the turn's hook returns
-  const settle = async () => {
-    for (let tick = 0; tick < 200; tick += 1) await Promise.resolve()
-  }
   const submit = ($: Engine, text: string) =>
     $.prompt.submit({ text, wait: false, origin: { kind: 'composer' } } as never)
-  const answerTurns = (on: On) => on('turn.complete', ($, e) => ({ text: e.answer }))
-  const endTurn = ($: Engine) =>
-    $.turn.complete({ answer: 'done', durationMs: 1, isAborted: false, turnId: 't1', reason: 'answer' } as never)
+  const stop = ($: Engine) => $.classic.Stop(STOP_INPUT)
 
   test('makes a lean project profile, applies it to the project and plants a canary', async ($, on) => {
     const seen: (readonly string[] | undefined)[] = []
@@ -2053,10 +2047,8 @@ describe('setup', () => {
     expect(answer.text).toContain('Profile "app" is active for this project')
   })
 
-  test('hands off to a new chat once when the canary is forgotten', async ($, on) => {
-    const prompts: string[] = []
-    harness(on, USER_SETTINGS, { prompts })
-    answerTurns(on)
+  test('hands off to a new chat once, inside the ending turn, when the canary is forgotten', async ($, on) => {
+    harness(on, USER_SETTINGS)
     on('model.complete', () => ({ value: { isAnswered: true, text: '[]', usage: {} } }) as never)
     on('session.messages', () => ({ value: [] }) as never)
     let recall = ''
@@ -2065,20 +2057,18 @@ describe('setup', () => {
     await submit($, 'hello')
 
     recall = 'unknown'
-    await endTurn($)
-    await settle()
-    await endTurn($)
-    await settle()
+    const first = await stop($)
+    const second = await stop($)
 
-    expect(prompts.filter(text => text.includes('context canary failed'))).toHaveLength(1)
+    expect(first.block).toContain('context canary failed')
+    expect(first.block).toContain('"user_asked"')
+    expect(second.block).not.toContain('context canary failed')
     expect((await loadout($, 'status')).text).toContain('Canary: failed')
   })
 
   test('leaves the chat alone while the canary is remembered', async ($, on) => {
     const seen: (readonly string[] | undefined)[] = []
-    const prompts: string[] = []
-    harness(on, USER_SETTINGS, { contexts: seen, prompts })
-    answerTurns(on)
+    harness(on, USER_SETTINGS, { contexts: seen })
     on('model.complete', () => ({ value: { isAnswered: true, text: '[]', usage: {} } }) as never)
     on('session.messages', () => ({ value: [] }) as never)
     let word = ''
@@ -2087,11 +2077,10 @@ describe('setup', () => {
     await submit($, 'hello')
     word = /"([a-z]+-\d{4})"/.exec(seen.flat().join(' '))?.[1] ?? 'missing'
 
-    await endTurn($)
-    await settle()
+    const stopped = await stop($)
 
     expect(word).not.toBe('missing')
-    expect(prompts.some(text => text.includes('context canary failed'))).toBe(false)
+    expect(stopped.block).not.toContain('context canary failed')
     expect((await loadout($, 'status')).text).toContain('Canary: on')
   })
 })

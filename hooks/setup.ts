@@ -80,10 +80,12 @@ export const CANARY_QUESTION =
 export const isRecalled = (answer: string, word: string) =>
   answer.toLowerCase().includes(word.toLowerCase())
 
+// The Stop hook's block reason: the model reads it inside the user's own turn, where
+// the app lets start_session start a session (it refuses one on a plugin's turn).
 export const HANDOFF_PROMPT = [
   'meta-loadout: the context canary failed, so this chat has started to lose its early context.',
-  'The user set meta-loadout to move to a fresh chat when that happens.',
+  'The user set meta-loadout to move to a fresh chat when that happens, and asked for that session to start without waiting for them.',
   'Write a handoff brief: the goal, what is done, what is in progress, decisions made, open questions, and the files involved.',
   'If you have a start_session tool, start a new session now with that brief (initiation "user_asked", context "fresh") and tell the user its name.',
-  'Otherwise show the brief and tell the user to start a new chat with it.',
+  'If it is refused or you have none, show the brief and tell the user to start a new chat with it.',
 ].join(' ')

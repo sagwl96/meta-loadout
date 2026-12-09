@@ -1261,16 +1261,18 @@ const canaryNote = async ($: EngineInterface) => {
 }
 
 // A tool-less fork of this chat, served from its cache, asks for the code word; a chat
-// that lost it is handed off to a new one, once.
-const checkCanary = async ($: EngineInterface) => {
-  if (!(await read($, canaryPlantedAtom)) || (await read($, canaryTrippedAtom))) return
+// that lost it is handed off to a new one, once. Checked at Stop, so the handoff runs
+// in the turn being ended (the user's), not in a plugin turn the app may not start from.
+const isCanaryForgotten = async ($: EngineInterface) => {
+  if (!(await read($, canaryPlantedAtom)) || (await read($, canaryTrippedAtom))) return false
   const word = await canaryWord($)
-  if (word === undefined) return
+  if (word === undefined) return false
   const reply = await $.model.fork({ prompt: CANARY_QUESTION })
-  if (!reply.isAnswered || isRecalled(reply.text, word)) return
+  if (!reply.isAnswered || isRecalled(reply.text, word)) return false
   await update($, canaryTrippedAtom, () => true)
   $.ui.toast('meta-loadout: the context canary failed; handing off to a new chat.')
-  await $.prompt.submit({ text: HANDOFF_PROMPT })
+
+  return true
 }
 
 // 'person' typed it at the prompt, 'claude' called the tool, 'other' is any other
@@ -1417,16 +1419,6 @@ export const register: Register = on => {
     return next(notes.length === 0 ? e : { ...e, context: [...(e.context ?? []), ...notes] })
   }).catch(($, e, next) => next(e))
 
-  on('turn.complete', async ($, e, next) => {
-    const answered = await next(e)
-    if (e.agentId === undefined && !e.isAborted)
-      void checkCanary($).catch(error =>
-        $.ui.log(`meta-loadout could not check the canary: ${messageOf(error)}`, { to: 'debug' }),
-      )
-
-    return answered
-  })
-
   on('prompt.context', async ($, e, next) => {
     const answered = await next(e)
     const files = answered.instructionFiles ?? e.instructionFiles
@@ -1570,9 +1562,16 @@ export const register: Register = on => {
   on('classic.Setup', async ($, e, next) =>
     (await isHookEventMuted($, 'Setup')) ? {} : next(e),
   ).catch(($, e, next) => next(e))
-  on('classic.Stop', async ($, e, next) =>
-    (await isHookEventMuted($, 'Stop')) ? {} : next(e),
-  ).catch(($, e, next) => next(e))
+  on('classic.Stop', async ($, e, next) => {
+    const isForgotten = await isCanaryForgotten($).catch(error => {
+      $.ui.log(`meta-loadout could not check the canary: ${messageOf(error)}`, { to: 'debug' })
+
+      return false
+    })
+    if (isForgotten) return { block: HANDOFF_PROMPT }
+
+    return (await isHookEventMuted($, 'Stop')) ? {} : next(e)
+  }).catch(($, e, next) => next(e))
   on('classic.StopFailure', async ($, e, next) =>
     (await isHookEventMuted($, 'StopFailure')) ? {} : next(e),
   ).catch(($, e, next) => next(e))
