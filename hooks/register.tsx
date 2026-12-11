@@ -1364,7 +1364,9 @@ export const register: Register = on => {
           }),
         )
     } catch (error) {
-      $.ui.log(`meta-loadout could not read the harness: ${messageOf(error)}`)
+      // The app can start this process before it binds a session; prompt.submit loads again then.
+      const early = messageOf(error).includes('no session is bound')
+      $.ui.log(`meta-loadout could not read the harness: ${messageOf(error)}`, early ? { to: 'debug' } : undefined)
     }
 
     return next(e)
